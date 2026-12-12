@@ -10,7 +10,21 @@ interface SendResult {
   audienceCount?: number
   sent?: number
   failed?: number
+  /** Part of `failed`: the account has no phone that can receive push. */
+  notSubscribed?: number
 }
+// OneSignal answers 200 even when an account has no phone that can receive
+// push, so "failed" includes people who never turned notifications on. Say
+// so, otherwise the count reads like a delivery outage.
+export function sendSummary(data: SendResult): string {
+  const failed = data.failed ?? 0
+  const notSubscribed = data.notSubscribed ?? 0
+  const reason = notSubscribed > 0
+    ? `（其中 ${notSubscribed} 人的手機沒有開啟通知或未同意推播，請他們更新 App 後在「通知設定」開啟）`
+    : ''
+  return `發送完成：成功 ${data.sent ?? 0} 人，未送達 ${failed} 人${reason}，活動 ID: ${data.campaignId}`
+}
+
 const ROUTES = [
   { value: '/home', label: '首頁 (/home)' },
   { value: '/dashboard', label: '排放總覽 (/dashboard)' },
@@ -64,7 +78,7 @@ export default function SystemPushTab() {
       } else if (data.scheduled) {
         setResult(`已排程：受眾 ${data.audienceCount ?? 0} 人，活動 ID: ${data.campaignId}`)
       } else {
-        setResult(`發送完成：成功 ${data.sent ?? 0} 封，失敗 ${data.failed ?? 0} 封，活動 ID: ${data.campaignId}`)
+        setResult(sendSummary(data))
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
